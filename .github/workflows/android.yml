@@ -1,10 +1,9 @@
 name: Android CI
 
 on:
+  workflow_dispatch:
   push:
-    branches: [ "master" ]
-  pull_request:
-    branches: [ "master" ]
+    branches: [ "main" ]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -28,19 +27,8 @@ jobs:
     - name: Setup Gradle
       uses: gradle/actions/setup-gradle@v5
 
-    - name: Decode keystore
-      env:
-        SIGNING_KEY_STORE_BASE64: ${{ secrets.SIGNING_KEY_STORE_BASE64 }}
-      run: |
-        echo "$SIGNING_KEY_STORE_BASE64" | base64 --decode > release.jks
-
-    - name: Build with Gradle
-      env:
-        SIGNING_KEY_STORE_PATH: ${{ github.workspace }}/release.jks
-        SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
-        SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
-        SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
-      run: ./gradlew :app:build :local:build
+    - name: Build debug APK
+      run: ./gradlew :app:assembleDebug :local:assembleDebug
 
     - name: Upload APK artifacts
       uses: actions/upload-artifact@v4
