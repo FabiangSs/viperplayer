@@ -117,6 +117,16 @@ android {
         prefab = true
     }
 
+    // xDL 2.4.0 ships the same library twice inside its AAR: the legacy jni/<abi>/libxdl.so (picked
+    // up from the dependency's jni folder) and the prefab copy that AGP packages because CMake links
+    // xdl::xdl. There is no CMake-built libxdl.so. pickFirst is the upstream-documented app-side fix
+    // (xDL README) and keeps exactly one libxdl.so per ABI in the APK.
+    packaging {
+        jniLibs {
+            pickFirsts += "**/libxdl.so"
+        }
+    }
+
     // ONNX Runtime memory-maps the CLAP audio-tower model and the parity test reads raw float32
     // golden vectors; AAPT compression would bloat install size and slow first load. Keep both
     // uncompressed. (Also applies to any *.onnx model shipped under the app's own assets later.)

@@ -298,7 +298,7 @@ class PlaylistMutationTest {
 }
 
 /** Minimal [PluginRepository] fake: no plugins connected; unused methods are never called in tests. */
-private class FakePluginRepository : PluginRepository {
+internal class FakePluginRepository : PluginRepository {
     override val discoveredPlugins: Flow<List<PluginInfo>> = flowOf(emptyList())
     override val connectedPlugins: Flow<List<Plugin>> = flowOf(emptyList())
     override val disabledPlugins: Flow<Set<String>> = flowOf(emptySet())

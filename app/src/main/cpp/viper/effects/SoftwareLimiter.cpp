@@ -9,13 +9,13 @@ namespace {
     constexpr float kQ25Scale = 33554432.0f; // 0x2000000 = 2^25
 
     // Smoothed gain-ratio memory: mem = 0.8999*mem + 0.0999*targetRatio
-    constexpr float kSmoothMemoryCoeff = 0x1ccbfb2 / kQ25Scale; // 0x1ccbfb2 = 0.89990002
-    constexpr float kSmoothTargetCoeff = 0x0332618 / kQ25Scale; // 0x0332618 = 0.09990001
+    constexpr float kSmoothMemoryCoeff = static_cast<float>(0x1ccbfb2) / kQ25Scale; // 0x1ccbfb2 = 0.89990002
+    constexpr float kSmoothTargetCoeff = static_cast<float>(0x0332618) / kQ25Scale; // 0x0332618 = 0.09990001
     // Gain-envelope release toward unity: env = 0.9999*env + 0.0001
-    constexpr float kReleaseOffset     = 0x0000d1c / kQ25Scale; // 0x0000d1c = 0.00010002
-    constexpr float kReleaseCoeff      = 0x1fff2e5 / kQ25Scale; // 0x1fff2e5 = 0.99990001
+    constexpr float kReleaseOffset     = static_cast<float>(0x0000d1c) / kQ25Scale; // 0x0000d1c = 0.00010002
+    constexpr float kReleaseCoeff      = static_cast<float>(0x1fff2e5) / kQ25Scale; // 0x1fff2e5 = 0.99990001
     // Default gate threshold installed by the constructor.
-    constexpr float kDefaultGate       = 0x1ffffff / kQ25Scale; // 0x1ffffff = 0.99999997
+    constexpr float kDefaultGate       = static_cast<float>(0x1ffffff) / kQ25Scale; // 0x1ffffff = 0.99999997
 }
 
 SoftwareLimiter::SoftwareLimiter() {
