@@ -85,6 +85,8 @@ open class UnsupportedMediaLibraryRepository : MediaLibraryRepository {
     override fun getLikedSongsPlaylist(): Flow<Playlist> = TODO()
     override fun getLocalPlaylists(): Flow<List<Playlist>> = TODO()
     override suspend fun createLocalPlaylist(name: String): MediaId = TODO()
+    override suspend fun deleteLocalPlaylist(mediaId: MediaId) { TODO() }
+    override suspend fun duplicatePlaylist(mediaId: MediaId): MediaId? = TODO()
     override suspend fun renamePlaylist(mediaId: MediaId, newName: String) { TODO() }
     override suspend fun addSongToPlaylist(playlistId: MediaId, song: Song) { TODO() }
     override suspend fun removeSongFromPlaylist(playlistId: MediaId, songId: MediaId) { TODO() }

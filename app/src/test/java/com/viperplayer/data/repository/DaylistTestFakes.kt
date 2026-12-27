@@ -156,6 +156,7 @@ class FakeDaylistSongDao(
     override fun observeLikedCount(): Flow<Int> = nope()
     override fun observeDownloadedCount(): Flow<Int> = nope()
     override fun getAll(): Flow<List<SongEntity>> = nope()
+    override suspend fun getAllLocal(): List<SongEntity> = nope()
     override fun search(query: String): Flow<List<SongEntity>> = nope()
     override fun getMostPlayed(limit: Int): Flow<List<SongEntity>> = nope()
     override suspend fun insert(song: SongEntity): Long = nope()
