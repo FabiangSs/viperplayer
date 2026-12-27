@@ -1193,8 +1193,6 @@ class MediaLibraryRepositoryImpl @Inject constructor(
             val copy = original.copy(
                 id = MediaId.Local("local_playlist_${System.currentTimeMillis()}"),
                 name = original.name + " (copy)",
-                isLiked = false,
-                isSaved = true,
             )
             savePlaylist(copy)
             copy.id
