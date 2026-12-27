@@ -1289,7 +1289,13 @@ class MediaLibraryRepositoryImpl @Inject constructor(
     }
 
     override suspend fun scanLocalFiles(): Unit = withContext(Dispatchers.IO) {
-        val localSongs = localMediaDataSource.getAllSongs()
+        val localSongs = try {
+            localMediaDataSource.getAllSongs()
+        } catch (e: Exception) {
+            // MediaStore read failed (permission, provider, etc.): do not touch the existing library.
+            Timber.e(e, "Failed to read local media from MediaStore; skipping scan")
+            return@withContext
+        }
         val scannedSourceIds = mutableSetOf<String>()
         localSongs.forEach { song ->
             try {
@@ -1299,6 +1305,12 @@ class MediaLibraryRepositoryImpl @Inject constructor(
                 // Log and continue, one bad file shouldn't stop the scan
                 Timber.e(e, "Failed to save local song: ${song.title}")
             }
+        }
+        // Protect existing records: an empty (or failed) scan must never wipe the library via pruning.
+        // Only reconcile deletions when the scan actually returned songs.
+        if (localSongs.isEmpty()) {
+            Timber.w("Local scan returned no songs; skipping pruning to preserve existing records")
+            return@withContext
         }
         // Remove local songs whose source file is no longer present in MediaStore, keeping
         // playlists consistent by dropping their memberships first.

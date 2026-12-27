@@ -14,6 +14,7 @@ import com.viperplayer.domain.model.Song
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -25,6 +26,7 @@ class LocalMediaDataSource @Inject constructor(
 
     suspend fun getAllSongs(): List<Song> = withContext(Dispatchers.IO) {
         val songs = mutableListOf<Song>()
+        try {
         val projection = arrayOf(
             MediaStore.Audio.Media._ID,
             MediaStore.Audio.Media.TITLE,
@@ -37,14 +39,18 @@ class LocalMediaDataSource @Inject constructor(
             MediaStore.Audio.Media.IS_MUSIC
         )
 
-        val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0"
+        // Do not restrict to IS_MUSIC != 0: MediaStore leaves IS_MUSIC = 0 for many valid audio
+        // files (missing/incomplete metadata), which would make the library appear empty. Query all
+        // audio rows; short non-music clips are filtered by the caller when needed.
+        val selection: String? = null
+        val selectionArgs: Array<String>? = null
         val sortOrder = "${MediaStore.Audio.Media.TITLE} ASC"
 
         contentResolver.query(
             MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
             projection,
             selection,
-            null,
+            selectionArgs,
             sortOrder
         )?.use { cursor ->
             val idColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
@@ -101,6 +107,10 @@ class LocalMediaDataSource @Inject constructor(
                     )
                 )
             }
+        } catch (e: Exception) {
+            // MediaStore can throw (permission revoked, provider failure, etc.). Protect callers by
+            // returning whatever was collected so far instead of propagating and wiping data.
+            Timber.e(e, "Failed to read local songs from MediaStore")
         }
         songs
     }

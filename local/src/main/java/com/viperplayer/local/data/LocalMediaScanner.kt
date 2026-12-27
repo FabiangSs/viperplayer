@@ -54,11 +54,28 @@ class LocalMediaScanner(
      * Uses cache if available and not expired. Skips (without caching) when the audio permission
      * is missing, so the very next call after a grant sees the real library.
      */
+    private var lastPermissionGranted: Boolean? = null
+
     suspend fun scanMedia() = withContext(Dispatchers.IO) {
         val currentTime = System.currentTimeMillis()
 
-        // Use cache if valid
-        if (cachedSongs != null && (currentTime - lastScanTime) < CACHE_TIMEOUT_MS) {
+        // Invalidate the cache when the audio-permission state changes (e.g. granted after a prior
+        // scan that ran without it), so a stale empty result can never mask a newly granted permission.
+        val permissionGranted = hasAudioPermission()
+        if (lastPermissionGranted != null && lastPermissionGranted != permissionGranted) {
+            cachedSongs = null
+            cachedAlbums = null
+            cachedArtists = null
+            lastScanTime = 0
+            folderCoverResolver.clear()
+        }
+        lastPermissionGranted = permissionGranted
+
+        // Use cache if valid. An empty cached result is never treated as a valid cache, so a scan
+        // that happened to return nothing (transient MediaStore state) is retried next time.
+        if (cachedSongs != null && cachedSongs!!.isNotEmpty() &&
+            (currentTime - lastScanTime) < CACHE_TIMEOUT_MS
+        ) {
             Log.d(TAG, "Using cached media data")
             return@withContext
         }
@@ -103,7 +120,10 @@ class LocalMediaScanner(
             }
         }.toTypedArray()
 
-        val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0"
+        // Do not restrict to IS_MUSIC != 0: MediaStore leaves IS_MUSIC = 0 for many valid audio
+        // files (missing/incomplete metadata), which would make the library appear empty.
+        val selection: String? = null
+        val selectionArgs: Array<String>? = null
         val sortOrder = "${MediaStore.Audio.Media.TITLE} ASC"
 
         try {
@@ -111,7 +131,7 @@ class LocalMediaScanner(
                 MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
                 projection,
                 selection,
-                null,
+                selectionArgs,
                 sortOrder
             )?.use { cursor ->
                 val idColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
@@ -240,6 +260,13 @@ class LocalMediaScanner(
             }
 
             Log.d(TAG, "Scanned ${songs.size} songs")
+
+            // Do not cache an empty result: a transient MediaStore state or a not-yet-indexed
+            // library must not pin an empty list for the cache timeout.
+            if (songs.isEmpty()) {
+                Log.w(TAG, "Scan returned no songs; not caching empty result")
+                return@withContext
+            }
 
             // Cache the results
             cachedSongs = songs
