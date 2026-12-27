@@ -27,85 +27,86 @@ class LocalMediaDataSource @Inject constructor(
     suspend fun getAllSongs(): List<Song> = withContext(Dispatchers.IO) {
         val songs = mutableListOf<Song>()
         try {
-        val projection = arrayOf(
-            MediaStore.Audio.Media._ID,
-            MediaStore.Audio.Media.TITLE,
-            MediaStore.Audio.Media.ARTIST,
-            MediaStore.Audio.Media.ARTIST_ID,
-            MediaStore.Audio.Media.ALBUM,
-            MediaStore.Audio.Media.ALBUM_ID,
-            MediaStore.Audio.Media.DURATION,
-            MediaStore.Audio.Media.TRACK,
-            MediaStore.Audio.Media.IS_MUSIC
-        )
+            val projection = arrayOf(
+                MediaStore.Audio.Media._ID,
+                MediaStore.Audio.Media.TITLE,
+                MediaStore.Audio.Media.ARTIST,
+                MediaStore.Audio.Media.ARTIST_ID,
+                MediaStore.Audio.Media.ALBUM,
+                MediaStore.Audio.Media.ALBUM_ID,
+                MediaStore.Audio.Media.DURATION,
+                MediaStore.Audio.Media.TRACK,
+                MediaStore.Audio.Media.IS_MUSIC
+            )
 
-        // Do not restrict to IS_MUSIC != 0: MediaStore leaves IS_MUSIC = 0 for many valid audio
-        // files (missing/incomplete metadata), which would make the library appear empty. Query all
-        // audio rows; short non-music clips are filtered by the caller when needed.
-        val selection: String? = null
-        val selectionArgs: Array<String>? = null
-        val sortOrder = "${MediaStore.Audio.Media.TITLE} ASC"
+            // Do not restrict to IS_MUSIC != 0: MediaStore leaves IS_MUSIC = 0 for many valid audio
+            // files (missing/incomplete metadata), which would make the library appear empty. Query all
+            // audio rows; short non-music clips are filtered by the caller when needed.
+            val selection: String? = null
+            val selectionArgs: Array<String>? = null
+            val sortOrder = "${MediaStore.Audio.Media.TITLE} ASC"
 
-        contentResolver.query(
-            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
-            projection,
-            selection,
-            selectionArgs,
-            sortOrder
-        )?.use { cursor ->
-            val idColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
-            val titleColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
-            val artistColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
-            val artistIdColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST_ID)
-            val albumColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
-            val albumIdColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
-            val durationColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
-            val trackColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TRACK)
+            contentResolver.query(
+                MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                projection,
+                selection,
+                selectionArgs,
+                sortOrder
+            )?.use { cursor ->
+                val idColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
+                val titleColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
+                val artistColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
+                val artistIdColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST_ID)
+                val albumColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
+                val albumIdColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
+                val durationColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
+                val trackColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TRACK)
 
-            while (cursor.moveToNext()) {
-                val id = cursor.getLong(idColumn)
-                val title = cursor.getString(titleColumn) ?: context.getString(R.string.unknown_title)
-                val artistName = cursor.getString(artistColumn)
-                val artistId = cursor.getLong(artistIdColumn)
-                val albumName = cursor.getString(albumColumn)
-                val albumId = cursor.getLong(albumIdColumn)
-                val duration = cursor.getLong(durationColumn)
-                val track = cursor.getInt(trackColumn)
+                while (cursor.moveToNext()) {
+                    val id = cursor.getLong(idColumn)
+                    val title = cursor.getString(titleColumn) ?: context.getString(R.string.unknown_title)
+                    val artistName = cursor.getString(artistColumn)
+                    val artistId = cursor.getLong(artistIdColumn)
+                    val albumName = cursor.getString(albumColumn)
+                    val albumId = cursor.getLong(albumIdColumn)
+                    val duration = cursor.getLong(durationColumn)
+                    val track = cursor.getInt(trackColumn)
 
-                val contentUri = ContentUris.withAppendedId(
-                    MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
-                    id
-                )
-
-                val artistRef = ArtistRef(
-                    name = artistName ?: context.getString(R.string.unknown_artist),
-                    id = MediaId.Local(artistId.toString())
-                )
-
-                val album = Album(
-                    id = MediaId.Local(albumId.toString()),
-                    name = albumName ?: context.getString(R.string.unknown_album),
-                    artists = listOf(artistRef),
-                    artworkUrl = getAlbumArtUri(albumId)?.toString()
-                )
-
-                songs.add(
-                    Song(
-                        id = MediaId.Local(contentUri.toString()),
-                        title = title,
-                        artists = listOf(artistRef),
-                        album = album,
-                        durationMs = duration,
-                        artworkUrl = getAlbumArtUri(albumId)?.toString(),
-                        // MediaStore encodes TRACK as disc*1000 + track; decode both.
-                        trackNumber = if (track > 1000) track % 1000 else track.takeIf { it > 0 },
-                        discNumber = if (track > 1000) track / 1000 else null,
-                        isPlayable = true,
-                        requiresInternet = false,
-                        isDownloaded = true,
-                        isLiked = false
+                    val contentUri = ContentUris.withAppendedId(
+                        MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                        id
                     )
-                )
+
+                    val artistRef = ArtistRef(
+                        name = artistName ?: context.getString(R.string.unknown_artist),
+                        id = MediaId.Local(artistId.toString())
+                    )
+
+                    val album = Album(
+                        id = MediaId.Local(albumId.toString()),
+                        name = albumName ?: context.getString(R.string.unknown_album),
+                        artists = listOf(artistRef),
+                        artworkUrl = getAlbumArtUri(albumId)?.toString()
+                    )
+
+                    songs.add(
+                        Song(
+                            id = MediaId.Local(contentUri.toString()),
+                            title = title,
+                            artists = listOf(artistRef),
+                            album = album,
+                            durationMs = duration,
+                            artworkUrl = getAlbumArtUri(albumId)?.toString(),
+                            // MediaStore encodes TRACK as disc*1000 + track; decode both.
+                            trackNumber = if (track > 1000) track % 1000 else track.takeIf { it > 0 },
+                            discNumber = if (track > 1000) track / 1000 else null,
+                            isPlayable = true,
+                            requiresInternet = false,
+                            isDownloaded = true,
+                            isLiked = false
+                        )
+                    )
+                }
             }
         } catch (e: Exception) {
             // MediaStore can throw (permission revoked, provider failure, etc.). Protect callers by
