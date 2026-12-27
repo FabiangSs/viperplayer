@@ -69,10 +69,24 @@ class ArtworkDownloader @Inject constructor(
                     return@withContext null
                 }
 
+                // Downscale large artwork to keep cache small and decode fast on the main thread.
+                val scaled = if (bitmap.width > 512 || bitmap.height > 512) {
+                    val scale = 512f / maxOf(bitmap.width, bitmap.height)
+                    Bitmap.createScaledBitmap(
+                        bitmap,
+                        (bitmap.width * scale).toInt().coerceAtLeast(1),
+                        (bitmap.height * scale).toInt().coerceAtLeast(1),
+                        true
+                    )
+                } else {
+                    bitmap
+                }
+
                 // Save bitmap to file
                 artworkFile.outputStream().use { output ->
-                    bitmap.compress(Bitmap.CompressFormat.JPEG, 90, output)
+                    scaled.compress(Bitmap.CompressFormat.JPEG, 90, output)
                 }
+                if (scaled !== bitmap) scaled.recycle()
 
                 Timber.d("Artwork downloaded and cached: ${artworkFile.absolutePath}")
                 artworkFile.absolutePath

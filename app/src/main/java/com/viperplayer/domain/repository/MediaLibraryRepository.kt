@@ -118,6 +118,18 @@ interface MediaLibraryRepository {
     suspend fun renamePlaylist(mediaId: MediaId, newName: String)
 
     /**
+     * Delete a user-created local playlist identified by [mediaId], including its song memberships.
+     * The virtual "Liked Songs" playlist and non-local playlists are never deleted.
+     */
+    suspend fun deleteLocalPlaylist(mediaId: MediaId)
+
+    /**
+     * Duplicate a playlist: create a new local playlist with the same name (suffixed) and the same
+     * ordered songs. Returns the new [MediaId], or null if the source could not be read.
+     */
+    suspend fun duplicatePlaylist(mediaId: MediaId): MediaId?
+
+    /**
      * Append [song] to the end of the playlist identified by [playlistId]. Persists the song first so
      * a not-yet-saved song (e.g. a plugin track from the player) still lands in the playlist. A song
      * already present in the playlist is left untouched (its position is preserved). No-op if the

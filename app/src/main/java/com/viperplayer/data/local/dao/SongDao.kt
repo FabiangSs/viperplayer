@@ -66,6 +66,10 @@ interface SongDao {
     @Query("SELECT * FROM songs ORDER BY title ASC")
     fun getAll(): Flow<List<SongEntity>>
 
+    /** All locally-scanned songs (idType = 'local'), as a one-shot list for scan reconciliation. */
+    @Query("SELECT * FROM songs WHERE idType = 'local'")
+    suspend fun getAllLocal(): List<SongEntity>
+
     @Query("SELECT * FROM songs WHERE title LIKE :query ORDER BY title ASC")
     fun search(query: String): Flow<List<SongEntity>>
 

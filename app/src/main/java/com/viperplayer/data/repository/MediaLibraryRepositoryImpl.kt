@@ -1179,6 +1179,27 @@ class MediaLibraryRepositoryImpl @Inject constructor(
             playlistDao.updateName(mediaId, trimmed)
         }
 
+    override suspend fun deleteLocalPlaylist(mediaId: MediaId): Unit =
+        withContext(Dispatchers.IO) {
+            if (mediaId !is MediaId.Local || mediaId.sourceId == "liked_songs") return@withContext
+            val entity = playlistDao.getByMediaId(mediaId) ?: return@withContext
+            crossRefDao.deletePlaylistSongs(entity.id)
+            playlistDao.delete(mediaId)
+        }
+
+    override suspend fun duplicatePlaylist(mediaId: MediaId): MediaId? =
+        withContext(Dispatchers.IO) {
+            val original = getPlaylist(mediaId).first() ?: return@withContext null
+            val copy = original.copy(
+                id = MediaId.Local("local_playlist_${System.currentTimeMillis()}"),
+                name = original.name + " (copy)",
+                isLiked = false,
+                isSaved = true,
+            )
+            savePlaylist(copy)
+            copy.id
+        }
+
     override suspend fun addSongToPlaylist(playlistId: MediaId, song: Song): Unit =
         withContext(Dispatchers.IO) {
             val playlistEntity =
@@ -1271,13 +1292,29 @@ class MediaLibraryRepositoryImpl @Inject constructor(
 
     override suspend fun scanLocalFiles(): Unit = withContext(Dispatchers.IO) {
         val localSongs = localMediaDataSource.getAllSongs()
+        val scannedSourceIds = mutableSetOf<String>()
         localSongs.forEach { song ->
             try {
                 saveSong(song)
+                scannedSourceIds += song.id.sourceId
             } catch (e: Exception) {
                 // Log and continue, one bad file shouldn't stop the scan
                 Timber.e(e, "Failed to save local song: ${song.title}")
             }
+        }
+        // Remove local songs whose source file is no longer present in MediaStore, keeping
+        // playlists consistent by dropping their memberships first.
+        try {
+            songDao.getAllLocal().forEach { entity ->
+                if (entity.sourceId !in scannedSourceIds) {
+                    crossRefDao.deleteSongPlaylists(entity.id)
+                    songDao.delete(
+                        mediaIdFromColumns(entity.idType, entity.pluginId, entity.sourceId)
+                    )
+                }
+            }
+        } catch (e: Exception) {
+            Timber.e(e, "Failed to prune deleted local songs")
         }
     }
 
