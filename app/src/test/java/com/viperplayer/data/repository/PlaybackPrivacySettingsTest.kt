@@ -10,6 +10,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -98,13 +99,14 @@ class PlaybackPrivacySettingsTest {
     fun survivesProcessRestart() = runBlocking {
         val file = File(tempFolder.root, "settings.preferences_pb")
 
-        val firstScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val firstJob = SupervisorJob()
+        val firstScope = CoroutineScope(firstJob + Dispatchers.IO)
         SettingsRepositoryImpl(openStore(file, firstScope)).apply {
             setSkipOnError(false)
             setPreventDuplicateQueue(true)
             setSeekIncrementSeconds(45)
         }
-        firstScope.cancel()
+        firstJob.cancelAndJoin()
 
         val secondScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         try {

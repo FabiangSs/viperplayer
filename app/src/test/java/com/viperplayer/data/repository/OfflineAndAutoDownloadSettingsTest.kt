@@ -7,6 +7,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertFalse
@@ -66,12 +67,13 @@ class OfflineAndAutoDownloadSettingsTest {
     fun survivesProcessRestart() = runBlocking {
         val file = File(tempFolder.root, "settings.preferences_pb")
 
-        val firstScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val firstJob = SupervisorJob()
+        val firstScope = CoroutineScope(firstJob + Dispatchers.IO)
         SettingsRepositoryImpl(openStore(file, firstScope)).apply {
             setOfflineMode(true)
             setAutoDownloadOnLike(true)
         }
-        firstScope.cancel()
+        firstJob.cancelAndJoin()
 
         val secondScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         try {

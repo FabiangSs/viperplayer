@@ -48,6 +48,15 @@ jobs:
       - name: Build with Gradle
         run: ./gradlew :app:build :local:build --stacktrace
 
+      - name: Upload unit test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-reports-run${{ github.run_number }}
+          path: app/build/test-results/testDebugUnitTest/**/*.xml
+          retention-days: 14
+          if-no-files-found: warn
+
       - name: Upload APK artifacts
         if: success()
         uses: actions/upload-artifact@v4

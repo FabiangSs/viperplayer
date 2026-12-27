@@ -7,6 +7,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertFalse
@@ -62,9 +63,10 @@ class HomeSignInCardDismissedTest {
         val file = File(tempFolder.root, "settings.preferences_pb")
 
         // "First process": dismiss the card, then tear the store's scope down.
-        val firstScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val firstJob = SupervisorJob()
+        val firstScope = CoroutineScope(firstJob + Dispatchers.IO)
         SettingsRepositoryImpl(openStore(file, firstScope)).setHomeSignInCardDismissed(true)
-        firstScope.cancel()
+        firstJob.cancelAndJoin()
 
         // "Second process": a fresh store over the same file must still see the dismissal.
         val secondScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
