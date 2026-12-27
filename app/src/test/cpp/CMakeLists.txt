@@ -16,10 +16,12 @@ add_executable(viper_dsp_tests
         # Tests
         IIREqualizerTest.cpp
         ParameterStoreTest.cpp
+        CircularBufferTest.cpp
 
         # Units under test. Only self-contained, Android-free DSP sources can be listed here; an
         # effect that reaches for <android/log.h> or JNI would need that dependency broken first.
         "${VIPER_CPP_DIR}/viper/dsp/IIREqualizer.cpp"
+        "${VIPER_CPP_DIR}/viper/utils/CircularBuffer.cpp"
         # ParameterStore is header-only.
 )
 
