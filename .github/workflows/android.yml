@@ -39,6 +39,9 @@ jobs:
         run: |
           sdkmanager "platforms;android-37" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
 
+      - name: Run native DSP tests (host)
+        run: ./gradlew :app:nativeDspTest --stacktrace
+
       - name: Build with Gradle
         run: ./gradlew :app:build :local:build --stacktrace
 
