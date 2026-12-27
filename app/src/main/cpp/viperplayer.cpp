@@ -500,7 +500,9 @@ extern "C"
 JNIEXPORT void JNICALL
 Java_com_viperplayer_data_player_ViperNativeDriver_process(JNIEnv *env, jobject thiz,
                                                            jobject buffer, jint offset, jint size) {
+    if (buffer == nullptr || size <= 0) return;
     uint8_t *data = static_cast<uint8_t *>(env->GetDirectBufferAddress(buffer));
+    if (data == nullptr) return;
 
     viperEngine.process((float *) (data + offset), size / 4 / 2);
 }
