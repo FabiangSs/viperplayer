@@ -32,6 +32,7 @@ import com.viperplayer.data.local.mapper.EntityMapper.toEntity
 import com.viperplayer.data.local.mapper.EntityMapper.toRef
 import com.viperplayer.data.local.mapper.entityPluginId
 import com.viperplayer.data.local.mapper.idType
+import com.viperplayer.data.local.mapper.ID_TYPE_LOCAL
 import com.viperplayer.data.local.mapper.mediaIdFromColumns
 import com.viperplayer.data.download.AutoDownloader
 import com.viperplayer.data.download.shouldAutoDownloadOnLike
@@ -219,6 +220,12 @@ class MediaLibraryRepositoryImpl @Inject constructor(
         requiresInternet: Boolean,
         isInternetAvailable: Boolean
     ): Boolean {
+        // Local MediaStore songs are stored with an empty pluginId. They are playable when
+        // the embedded Local Files source is connected (or when a completed download exists).
+        if (songEntity.idType == ID_TYPE_LOCAL) {
+            return songEntity.isDownloaded || MediaId.LOCAL_PLUGIN_ID in connectedPluginIds
+        }
+
         val isPluginConnected = songEntity.pluginId in connectedPluginIds
 
         // If song is downloaded, it's always playable (offline)
