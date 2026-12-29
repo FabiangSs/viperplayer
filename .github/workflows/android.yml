@@ -53,7 +53,7 @@ jobs:
 
       - name: Install required Android SDK components
         run: |
-          sdkmanager "platforms;android-37" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
+          sdkmanager "platforms;android-37.0" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
 
       - name: Assemble debug APK (no lint, no unit tests)
         run: ./gradlew :app:assembleDebug --stacktrace
@@ -107,7 +107,7 @@ jobs:
 
       - name: Install required Android SDK components
         run: |
-          sdkmanager "platforms;android-37" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
+          sdkmanager "platforms;android-37.0" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
 
       - name: Run native DSP tests (host)
         run: ./gradlew :app:nativeDspTest --stacktrace
