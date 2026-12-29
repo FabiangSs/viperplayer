@@ -82,12 +82,14 @@ sealed interface MediaId : Parcelable {
 
     companion object {
         /**
-         * The reserved plugin id of the embedded on-device local library "plugin". It is a real
-         * installed source id at the plugin-SDK boundary (the host embeds it), used only to route a
-         * plain (pluginId, sourceId) String pair to/from the typed [Local] variant — never a synthetic
-         * MediaId magic string (local content is modeled by [Local]).
+         * The real plugin id registered by the embedded LocalService. It is used to route a plain
+         * (pluginId, sourceId) pair from the plugin SDK to the typed [Local] variant; the local
+         * discriminator in [encode] remains independent from this external routing id.
          */
-        const val LOCAL_PLUGIN_ID = "local"
+        const val LOCAL_PLUGIN_ID = "com.viperplayer.local"
+
+        /** Legacy identifier written by older builds and exported playlists. */
+        const val LEGACY_LOCAL_PLUGIN_ID = "local"
 
         /**
          * Builds a [Plugin] id, or `null` when [sourceId] is blank. Absence of a link is `null` — a
@@ -103,7 +105,11 @@ sealed interface MediaId : Parcelable {
          * choke point that turns a plugin-SDK (pluginId, sourceId) pair into the typed id.
          */
         fun from(pluginId: String, sourceId: String): MediaId =
-            if (pluginId == LOCAL_PLUGIN_ID) Local(sourceId) else Plugin(pluginId, sourceId)
+            if (pluginId == LOCAL_PLUGIN_ID || pluginId == LEGACY_LOCAL_PLUGIN_ID) {
+                Local(sourceId)
+            } else {
+                Plugin(pluginId, sourceId)
+            }
 
         /** As [from], but `null` when [sourceId] is blank (an unlinked reference). */
         fun fromOrNull(pluginId: String, sourceId: String): MediaId? =

@@ -1,9 +1,21 @@
 name: Android CI
 
 on:
+  # Build automatically for every branch push (including fix/* and freebuff/*).
   push:
+    branches:
+      - '**'
+  # Validate PRs targeting the development branches used by this repository.
   pull_request:
-  workflow_dispatch:
+    branches:
+      - 'freebuff/**'
+      - 'fix/**'
+      - 'main'
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - ready_for_review
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}

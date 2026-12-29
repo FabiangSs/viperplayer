@@ -41,6 +41,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -231,6 +232,11 @@ class LibraryViewModel @Inject constructor(
     // one before each reload, otherwise re-selecting a tab / refreshing leaks a collector per call.
     private var loadJob: Job? = null
 
+    // The first library request can run before Local Files finishes its asynchronous Binder
+    // handshake. Once the initial screen load has started, a change in the connected-plugin set
+    // triggers a fresh request so the library is not permanently stuck with the pre-connection page.
+    private var initialLibraryLoadStarted = false
+
     init {
         // Seed the persisted sort orders BEFORE the first content load so the first Success state is
         // already correctly ordered (no DEFAULT-then-flip), then let the tabs-config observer drive the
@@ -246,6 +252,7 @@ class LibraryViewModel @Inject constructor(
         observeSortOrders()
         observeAutoPlaylists()
         observeHistory()
+        observePluginConnections()
     }
 
     /**
@@ -341,10 +348,33 @@ class LibraryViewModel @Inject constructor(
             // the selection was just deselected because its tab is no longer visible.
             if (firstEmission) {
                 firstEmission = false
+                initialLibraryLoadStarted = true
                 loadContent(_uiState.value.selectedTab)
             } else if (deselected) {
                 loadContent(null)
             }
+        }
+    }
+
+    /**
+     * Reload the visible library after the set of connected source plugins changes.
+     *
+     * Plugin discovery and Android service binding are asynchronous. The first library query may
+     * therefore observe no Local Files plugin (or only a subset of sources). The previous
+     * implementation loaded that one-shot result and never queried again, leaving the UI empty
+     * even after the plugin became ready.
+     */
+    private fun observePluginConnections() {
+        viewModelScope.launch {
+            pluginRepository.connectedPlugins
+                .map { plugins -> plugins.map { it.info.id }.toSet() }
+                .distinctUntilChanged()
+                .drop(1) // The initial snapshot is handled by the normal cold-start load.
+                .collect {
+                    if (initialLibraryLoadStarted) {
+                        loadContent(_uiState.value.selectedTab)
+                    }
+                }
         }
     }
 
@@ -505,6 +535,12 @@ class LibraryViewModel @Inject constructor(
     private suspend fun loadSongs(rebuildUnified: Boolean) {
         try {
             val result = pluginRepository.getLibrarySongs(limit = 50)
+            val failure = result.exceptionOrNull()
+            if (failure != null) {
+                if (failure is CancellationException) throw failure
+                reportLoadError(failure as? Exception ?: RuntimeException(failure))
+                return
+            }
             val songs = result.getOrNull()?.items.orEmpty()
 
             // Update playability based on plugin connection, download status, and internet availability.

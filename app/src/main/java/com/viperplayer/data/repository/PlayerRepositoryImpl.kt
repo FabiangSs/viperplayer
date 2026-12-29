@@ -197,14 +197,19 @@ class PlayerRepositoryImpl @Inject constructor(
         resetAutoplay()
         _playbackContext.value = context
 
-        // Save song with full metadata (album, artists, etc.)
-        mediaLibraryRepository.saveSong(song)
+        // Persist metadata best-effort. A database write must never prevent the
+        // transport command from reaching PlaybackService; playAll() already follows
+        // this policy for its start item.
+        runCatching { mediaLibraryRepository.saveSong(song) }
+            .onFailure { Timber.e(it, "Failed to save song before playback; continuing: ${song.title}") }
 
         val controller = mediaControllerManager.controllerFlow.first()
         val mediaItem = song.toMediaItem()
+        Timber.d("play(song): dispatching media item id=${mediaItem.mediaId}, title=${song.title}")
         controller.setMediaItem(mediaItem)
         controller.prepare()
         controller.play()
+        Timber.d("play(song): commands dispatched; playbackState=${controller.playbackState}, playWhenReady=${controller.playWhenReady}")
     }
 
     override suspend fun playRemote(

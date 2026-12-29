@@ -59,6 +59,7 @@ class ViperAudioProcessor @Inject constructor(
     @Volatile
     private var stereo: Boolean = true
 
+
     // Cache for loaded IR path to avoid reloading same file. @Volatile because it is written from
     // the IO coroutine that decodes the kernel and read by updateNativeDriverConfiguration on the
     // Default dispatcher (and, via onReset, on the playback thread).
@@ -84,16 +85,24 @@ class ViperAudioProcessor @Inject constructor(
 
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
         Timber.d("ViperAudioProcessor.onConfigure called: $inputAudioFormat")
-        if (inputAudioFormat.encoding != C.ENCODING_PCM_FLOAT) {
-            Timber.d("Unsupported audio format: $inputAudioFormat")
-            throw AudioProcessor.UnhandledAudioFormatException(inputAudioFormat)
+
+        // PlaybackService normalizes decoder PCM to float before this processor. If the format is
+        // still unsupported or not stereo, disable ViPER for this stream instead of throwing an
+        // UnhandledAudioFormatException that aborts ExoPlayer's entire audio pipeline.
+        if (inputAudioFormat.encoding != C.ENCODING_PCM_FLOAT ||
+            inputAudioFormat.channelCount != 2 || inputAudioFormat.sampleRate <= 0
+        ) {
+            stereo = false
+            streamSampleRate = 0
+            Timber.d("ViPER DSP bypassed for unsupported PCM format: $inputAudioFormat")
+            return AudioProcessor.AudioFormat.NOT_SET
         }
-        // Reconfigure the native engine for the ACTUAL sample rate — its DSP coefficients (EQ centers,
-        // reverb decay, bass crossover, …) are rate-dependent and were previously fixed at 44.1 kHz.
+
+        // Reconfigure the native engine for the ACTUAL stream rate — DSP coefficients are rate-dependent.
         nativeDriver.setSamplingRate(inputAudioFormat.sampleRate)
         streamSampleRate = inputAudioFormat.sampleRate
-        // ViPER is a stereo engine; pass other channel counts through untouched rather than mis-framing.
-        stereo = inputAudioFormat.channelCount == 2
+        stereo = true
+
         // The convolver kernel is resampled for one specific rate, so a stream at a different rate
         // needs it reloaded. Nothing else re-triggers this: the effects state has not changed.
         currentState?.let { applyImpulseResponse(it) }
@@ -102,9 +111,7 @@ class ViperAudioProcessor @Inject constructor(
 
     override fun queueInput(inputBuffer: ByteBuffer) {
         val size = inputBuffer.remaining()
-        if (size == 0) {
-            return
-        }
+        if (size == 0) return
 
         val outputBuffer = replaceOutputBuffer(size)
         val offset = outputBuffer.position()
@@ -112,11 +119,7 @@ class ViperAudioProcessor @Inject constructor(
         outputBuffer.flip()
 
         if (currentState?.enabled == true && !bypassed && stereo) {
-            nativeDriver.process(
-                outputBuffer,
-                offset,
-                size
-            )
+            nativeDriver.process(outputBuffer, offset, size)
         }
     }
 
@@ -220,4 +223,3 @@ class ViperAudioProcessor @Inject constructor(
         }
     }
 }
-
