@@ -963,7 +963,7 @@ class MediaLibraryRepositoryImpl @Inject constructor(
                     }
                 }
                 // Local media is served on-device; remote plugin rows require a network connection.
-                val requiresInternet = entity.idType != ID_TYPE_LOCAL
+                val requiresInternet = songEntity.idType != ID_TYPE_LOCAL
                 val isPlayable = computeIsPlayable(
                     songEntity,
                     connectedPluginIds,
