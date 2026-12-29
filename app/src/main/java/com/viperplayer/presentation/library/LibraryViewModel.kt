@@ -535,6 +535,12 @@ class LibraryViewModel @Inject constructor(
     private suspend fun loadSongs(rebuildUnified: Boolean) {
         try {
             val result = pluginRepository.getLibrarySongs(limit = 50)
+            val failure = result.exceptionOrNull()
+            if (failure != null) {
+                if (failure is CancellationException) throw failure
+                reportLoadError(failure as? Exception ?: RuntimeException(failure))
+                return
+            }
             val songs = result.getOrNull()?.items.orEmpty()
 
             // Update playability based on plugin connection, download status, and internet availability.
