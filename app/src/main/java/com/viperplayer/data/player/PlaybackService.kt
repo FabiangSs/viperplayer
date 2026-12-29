@@ -44,6 +44,7 @@ import androidx.media3.exoplayer.analytics.PlaybackStats
 import androidx.media3.exoplayer.analytics.PlaybackStatsListener
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.audio.ToFloatPcmAudioProcessor
 import androidx.media3.exoplayer.dash.DashMediaSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
@@ -542,21 +543,24 @@ class PlaybackService : MediaLibraryService(), LifecycleOwner, Player.Listener,
     }
 
     private fun createAudioProcessorChain(): AudioProcessorChain {
-        // DefaultAudioProcessorChain auto-inserts media3's SilenceSkippingAudioProcessor that only
-        // supports 16-bit PCM and throws on our float output (e.g. an MP3 decoded to
-        // PCM_FLOAT). FloatSilenceSkippingAudioProcessor is a float-capable port, so the chain is
-        // ViPER + silence skipper + Sonic (all handle float).
+        // Normalize decoder output to float BEFORE the recorder and ViPER DSP. Ordinary MP3/AAC
+        // decoders commonly output PCM16; DefaultAudioSink's float-output option does not promote
+        // ordinary PCM16 automatically. Without this processor, ViperAudioProcessor rejected that
+        // format and ExoPlayer failed the complete track instead of playing it.
+        val pcmToFloat = ToFloatPcmAudioProcessor()
         val sonic = SonicAudioProcessor()
         val floatSilenceSkipper = FloatSilenceSkippingAudioProcessor()
-        // The rec-capture tap runs FIRST so it sees CLEAN pre-DSP audio (unaffected by ViPER FX / speed /
-        // silence-skip). It is a pure passthrough — it never alters the samples.
+        // The rec-capture tap runs FIRST in the DSP chain so it sees clean, normalized float PCM
+        // before ViPER FX / speed / silence-skip. It remains a pure passthrough for playback.
         recCaptureAudioProcessor.captureListener =
             RecCaptureAudioProcessor.CaptureListener { mediaId, monoPcm, sampleRate ->
                 streamingCaptureEmbedder.submit(mediaId, monoPcm, sampleRate)
             }
         return object : AudioProcessorChain {
             override fun getAudioProcessors(): Array<AudioProcessor> =
-                arrayOf<AudioProcessor>(recCaptureAudioProcessor, viperAudioProcessor, floatSilenceSkipper, sonic)
+                arrayOf<AudioProcessor>(
+                    pcmToFloat, recCaptureAudioProcessor, viperAudioProcessor, floatSilenceSkipper, sonic
+                )
 
             override fun applyPlaybackParameters(playbackParameters: PlaybackParameters): PlaybackParameters {
                 sonic.setSpeed(playbackParameters.speed)
