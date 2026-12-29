@@ -1,9 +1,21 @@
 name: Android CI
 
 on:
+  # Build automatically for every branch push (including fix/* and freebuff/*).
   push:
+    branches:
+      - '**'
+  # Validate PRs targeting the development branches used by this repository.
   pull_request:
-  workflow_dispatch:
+    branches:
+      - 'freebuff/**'
+      - 'fix/**'
+      - 'main'
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - ready_for_review
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -41,7 +53,7 @@ jobs:
 
       - name: Install required Android SDK components
         run: |
-          sdkmanager "platforms;android-37.0" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
+          sdkmanager "platforms;android-37" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
 
       - name: Assemble debug APK (no lint, no unit tests)
         run: ./gradlew :app:assembleDebug --stacktrace
@@ -95,7 +107,7 @@ jobs:
 
       - name: Install required Android SDK components
         run: |
-          sdkmanager "platforms;android-37.0" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
+          sdkmanager "platforms;android-37" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
 
       - name: Run native DSP tests (host)
         run: ./gradlew :app:nativeDspTest --stacktrace
