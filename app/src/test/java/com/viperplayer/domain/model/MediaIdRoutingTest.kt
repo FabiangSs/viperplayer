@@ -22,6 +22,13 @@ class MediaIdRoutingTest {
     }
 
     @Test
+    fun legacyLocalPluginIdStillMapsToLocalMediaId() {
+        val id = MediaId.from("local", "content://media/external/audio/media/42")
+
+        assertTrue(id is MediaId.Local)
+        assertEquals("com.viperplayer.local", id.routingPluginId)
+    }
+    @Test
     fun remotePluginIdIsNotRewritten() {
         val id = MediaId.from("example.streaming", "track-123")
 
