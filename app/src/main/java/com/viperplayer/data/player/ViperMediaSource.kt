@@ -38,6 +38,7 @@ import com.viperplayer.plugin.model.HlsStream
 import com.viperplayer.plugin.model.PcmStream
 import com.viperplayer.plugin.model.UnknownStream
 import com.viperplayer.plugin.model.UrlStream
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -63,9 +64,14 @@ class ViperMediaSource(
     private val dashMediaSource: DashMediaSource,
     private val defaultMediaSourceFactory: DefaultMediaSourceFactory,
     private val dataSourceFactory: DataSource.Factory,
-) : MediaSource {
+) : MediaSource, MediaSource.MediaSourceCaller {
     private val sourceScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private var chosenMediaSource: MediaSource? = null
+    private var mediaSourceCaller: MediaSource.MediaSourceCaller? = null
+    // MediaSource.prepareSource initially enables its caller. Remember enable/disable calls that
+    // arrive before asynchronous plugin stream resolution chooses the child source.
+    private var childSourceEnabled: Boolean = true
+
     private val chosenOrDefaultMediaSource: MediaSource
         get() = chosenMediaSource ?: defaultMediaSource
 
@@ -149,6 +155,8 @@ class ViperMediaSource(
     ) {
         val playbackLooper = Looper.myLooper() ?: throw IllegalStateException("playbackLooper is null!")
         val playbackDispatcher = Handler(playbackLooper).asCoroutineDispatcher()
+        mediaSourceCaller = caller
+        childSourceEnabled = true
 
         sourceScope.launch {
             try {
@@ -166,7 +174,8 @@ class ViperMediaSource(
                 if (localSource != null) {
                     withContext(playbackDispatcher) {
                         chosenMediaSource = localSource
-                        localSource.prepareSource(caller, playerId, bandwidthMeter)
+                        localSource.prepareSource(this@ViperMediaSource, playerId, bandwidthMeter)
+                        if (!childSourceEnabled) localSource.disable(this@ViperMediaSource)
                     }
                     return@launch
                 }
@@ -266,11 +275,20 @@ class ViperMediaSource(
 
                 withContext(playbackDispatcher) {
                     chosenMediaSource = prepared
-                    prepared.prepareSource(caller, playerId, bandwidthMeter)
+                    prepared.prepareSource(this@ViperMediaSource, playerId, bandwidthMeter)
+                    if (!childSourceEnabled) prepared.disable(this@ViperMediaSource)
                 }
+            } catch (e: CancellationException) {
+                // Releasing/replacing a media item cancels resolution; it is not a playback failure.
+                throw e
             } catch (e: Exception) {
                 Timber.e(e, "Failed to prepare source")
-                sourceInfoRefreshError = IOException("Failed to prepare source", e)
+                withContext(playbackDispatcher) {
+                    sourceInfoRefreshError = IOException("Failed to prepare source", e)
+                    // A wrapper must publish a timeline callback itself; otherwise the player can
+                    // remain waiting forever when stream resolution fails before a child is prepared.
+                    mediaSourceCaller?.onSourceInfoRefreshed(this@ViperMediaSource, Timeline.EMPTY)
+                }
             }
         }
     }
@@ -297,13 +315,25 @@ class ViperMediaSource(
         return defaultMediaSourceFactory.createMediaSource(item)
     }
 
+    /**
+     * The child source reports its own timeline. Re-publish it as this wrapper, because ExoPlayer
+     * registered ViperMediaSource (not the child) in the playlist and matches refresh callbacks by
+     * source identity.
+     */
+    override fun onSourceInfoRefreshed(source: MediaSource, timeline: Timeline) {
+        if (source !== chosenMediaSource) return
+        sourceInfoRefreshError = null
+        mediaSourceCaller?.onSourceInfoRefreshed(this, timeline)
+    }
+
     override fun maybeThrowSourceInfoRefreshError() {
         sourceInfoRefreshError?.let { throw it }
         chosenOrDefaultMediaSource.maybeThrowSourceInfoRefreshError()
     }
 
     override fun enable(caller: MediaSource.MediaSourceCaller) {
-        chosenOrDefaultMediaSource.enable(caller)
+        childSourceEnabled = true
+        chosenMediaSource?.enable(this)
     }
 
     override fun createPeriod(
@@ -317,15 +347,20 @@ class ViperMediaSource(
     }
 
     override fun disable(caller: MediaSource.MediaSourceCaller) {
-        chosenOrDefaultMediaSource.disable(caller)
+        childSourceEnabled = false
+        chosenMediaSource?.disable(this)
     }
 
     override fun releaseSource(caller: MediaSource.MediaSourceCaller) {
         // Cancel any in-flight resolution first so it can't prepare a source after release.
         sourceScope.cancel()
-        // Only the chosen source was ever prepared; releasing default/dash/pcm unconditionally
-        // would be an unbalanced releaseSource() (Media3 requires one release per prepare).
-        chosenMediaSource?.releaseSource(caller)
+        // Only the chosen source was prepared, and it was prepared with this wrapper as its
+        // MediaSourceCaller. Release with the exact same caller to keep Media3's lifecycle balanced.
+        mediaSourceCaller = null
+        chosenMediaSource?.releaseSource(this)
+        chosenMediaSource = null
+        sourceInfoRefreshError = null
+        childSourceEnabled = true
     }
 
     /** Map a plugin [com.viperplayer.plugin.model.DrmConfig] scheme name to its content-protection UUID. */
