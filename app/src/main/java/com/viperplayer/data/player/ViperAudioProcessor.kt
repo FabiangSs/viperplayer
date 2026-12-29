@@ -18,7 +18,6 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import timber.log.Timber
 import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.jvm.Volatile
@@ -60,8 +59,6 @@ class ViperAudioProcessor @Inject constructor(
     @Volatile
     private var stereo: Boolean = true
 
-    /** True when the current source supplies signed 16-bit PCM that must be converted for ViPER. */
-    private var convertPcm16Input: Boolean = false
 
     // Cache for loaded IR path to avoid reloading same file. @Volatile because it is written from
     // the IO coroutine that decodes the kernel and read by updateNativeDriverConfiguration on the
@@ -89,30 +86,19 @@ class ViperAudioProcessor @Inject constructor(
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
         Timber.d("ViperAudioProcessor.onConfigure called: $inputAudioFormat")
 
-        // The native ViPER engine consumes interleaved stereo float PCM. Media3 commonly supplies
-        // 16-bit PCM for ordinary MP3/AAC tracks (float output is selected automatically only for
-        // float/high-resolution input). Convert stereo PCM16 here instead of rejecting the entire
-        // AudioProcessorChain and stopping playback.
-        if (inputAudioFormat.channelCount != 2 || inputAudioFormat.sampleRate <= 0) {
+        // PlaybackService normalizes decoder PCM to float before this processor. If the format is
+        // still unsupported or not stereo, disable ViPER for this stream instead of throwing an
+        // UnhandledAudioFormatException that aborts ExoPlayer's entire audio pipeline.
+        if (inputAudioFormat.encoding != C.ENCODING_PCM_FLOAT ||
+            inputAudioFormat.channelCount != 2 || inputAudioFormat.sampleRate <= 0
+        ) {
             stereo = false
-            convertPcm16Input = false
             streamSampleRate = 0
-            Timber.d("ViPER DSP bypassed for non-stereo/invalid PCM format: $inputAudioFormat")
+            Timber.d("ViPER DSP bypassed for unsupported PCM format: $inputAudioFormat")
             return AudioProcessor.AudioFormat.NOT_SET
         }
 
-        convertPcm16Input = when (inputAudioFormat.encoding) {
-            C.ENCODING_PCM_FLOAT -> false
-            C.ENCODING_PCM_16BIT -> true
-            else -> {
-                stereo = false
-                streamSampleRate = 0
-                Timber.d("ViPER DSP bypassed for unsupported PCM encoding: $inputAudioFormat")
-                return AudioProcessor.AudioFormat.NOT_SET
-            }
-        }
-
-        // Reconfigure the engine for the ACTUAL stream rate — DSP coefficients are rate-dependent.
+        // Reconfigure the native engine for the ACTUAL stream rate — DSP coefficients are rate-dependent.
         nativeDriver.setSamplingRate(inputAudioFormat.sampleRate)
         streamSampleRate = inputAudioFormat.sampleRate
         stereo = true
@@ -120,44 +106,25 @@ class ViperAudioProcessor @Inject constructor(
         // The convolver kernel is resampled for one specific rate, so a stream at a different rate
         // needs it reloaded. Nothing else re-triggers this: the effects state has not changed.
         currentState?.let { applyImpulseResponse(it) }
-
-        return if (convertPcm16Input) {
-            AudioProcessor.AudioFormat(
-                inputAudioFormat.sampleRate,
-                inputAudioFormat.channelCount,
-                C.ENCODING_PCM_FLOAT,
-            )
-        } else {
-            inputAudioFormat
-        }
+        return inputAudioFormat
     }
 
     override fun queueInput(inputBuffer: ByteBuffer) {
-        val inputSize = inputBuffer.remaining()
-        if (inputSize == 0) return
+        val size = inputBuffer.remaining()
+        if (size == 0) return
 
-        val outputSize = if (convertPcm16Input) inputSize * 2 else inputSize
-        val outputBuffer = replaceOutputBuffer(outputSize)
+        val outputBuffer = replaceOutputBuffer(size)
         val offset = outputBuffer.position()
-        if (convertPcm16Input) {
-            // AudioProcessor buffers use native byte order. Converting to float also doubles the
-            // byte count, so the JNI engine receives exactly the interleaved float frame layout it expects.
-            convertPcm16ToFloat(inputBuffer, outputBuffer)
-        } else {
-            outputBuffer.put(inputBuffer)
-        }
+        outputBuffer.put(inputBuffer)
         outputBuffer.flip()
 
         if (currentState?.enabled == true && !bypassed && stereo) {
-            nativeDriver.process(outputBuffer, offset, outputSize)
+            nativeDriver.process(outputBuffer, offset, size)
         }
     }
 
     override fun onReset() {
         nativeDriver.reset()
-        convertPcm16Input = false
-        stereo = false
-        streamSampleRate = 0
         // force = true is load-bearing. Without it this re-application is a no-op: it passes
         // `currentState` into a function that diffs against `currentState`, so every comparison is
         // false and nothing at all is pushed back to the native engine.
@@ -254,13 +221,5 @@ class ViperAudioProcessor @Inject constructor(
             loadedIrPath = null
             loadedIrSampleRate = 0
         }
-    }
-}
-/** Converts signed interleaved PCM16 samples to normalized float PCM in native byte order. */
-internal fun convertPcm16ToFloat(input: ByteBuffer, output: ByteBuffer) {
-    require(input.remaining() % Short.SIZE_BYTES == 0) { "PCM16 input must be sample-aligned" }
-    output.order(ByteOrder.nativeOrder())
-    while (input.hasRemaining()) {
-        output.putFloat(input.short / 32768f)
     }
 }
