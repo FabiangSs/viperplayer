@@ -239,7 +239,7 @@ class PluginRepositoryImpl @Inject constructor(
         limit: Int
     ): Result<PagedResult<BrowseCategory>> = runCatching {
         aggregatePaged(cursor) { pluginId, pluginCursor ->
-            dataSource.getBrowseCategories(pluginId, pluginCursor, limit).getOrNull()
+            dataSource.getBrowseCategories(pluginId, pluginCursor, limit)
         }
     }
 
@@ -275,7 +275,7 @@ class PluginRepositoryImpl @Inject constructor(
         limit: Int
     ): Result<PagedResult<Song>> = runCatching {
         aggregatePaged(cursor) { pluginId, pluginCursor ->
-            dataSource.getLibrarySongs(pluginId, pluginCursor, limit).getOrNull()
+            dataSource.getLibrarySongs(pluginId, pluginCursor, limit)
         }
     }
 
@@ -284,7 +284,7 @@ class PluginRepositoryImpl @Inject constructor(
         limit: Int
     ): Result<PagedResult<Album>> = runCatching {
         aggregatePaged(cursor) { pluginId, pluginCursor ->
-            dataSource.getLibraryAlbums(pluginId, pluginCursor, limit).getOrNull()
+            dataSource.getLibraryAlbums(pluginId, pluginCursor, limit)
         }
     }
 
@@ -293,7 +293,7 @@ class PluginRepositoryImpl @Inject constructor(
         limit: Int
     ): Result<PagedResult<Artist>> = runCatching {
         aggregatePaged(cursor) { pluginId, pluginCursor ->
-            dataSource.getLibraryArtists(pluginId, pluginCursor, limit).getOrNull()
+            dataSource.getLibraryArtists(pluginId, pluginCursor, limit)
         }
     }
 
@@ -302,7 +302,7 @@ class PluginRepositoryImpl @Inject constructor(
         limit: Int
     ): Result<PagedResult<Playlist>> = runCatching {
         aggregatePaged(cursor) { pluginId, pluginCursor ->
-            dataSource.getLibraryPlaylists(pluginId, pluginCursor, limit).getOrNull()
+            dataSource.getLibraryPlaylists(pluginId, pluginCursor, limit)
         }
     }
 
@@ -350,22 +350,31 @@ class PluginRepositoryImpl @Inject constructor(
 
     private suspend fun <T> aggregatePaged(
         cursor: String?,
-        fetch: suspend (pluginId: String, pluginCursor: String?) -> PagedResult<T>?,
+        fetch: suspend (pluginId: String, pluginCursor: String?) -> Result<PagedResult<T>>,
     ): PagedResult<T> = coroutineScope {
         val connected = dataSource.connectedPlugins.value.keys
         val perPlugin = decodeCursors(cursor)
         // First page: query every connected plugin. Load-more: only those that returned a cursor.
         val targets = if (cursor == null) connected else perPlugin.keys.filter { it in connected }
         val results = targets.map { pluginId ->
-            async { pluginId to runCatching { fetch(pluginId, perPlugin[pluginId]) }.getOrNull() }
+            async { pluginId to fetch(pluginId, perPlugin[pluginId]) }
         }.awaitAll()
+        val successfulPages = results.mapNotNull { (pluginId, result) ->
+            result.getOrNull()?.let { page -> pluginId to page }
+        }
+
+        // Do not turn a total source failure into a successful empty library. Partial success is
+        // still useful: one unavailable plugin must not hide songs supplied by another plugin.
+        if (targets.isNotEmpty() && successfulPages.isEmpty()) {
+            throw results.firstNotNullOfOrNull { (_, result) -> result.exceptionOrNull() }
+                ?: IllegalStateException("All connected media sources failed to load")
+        }
+
         val merged = mutableListOf<T>()
         val nextCursors = mutableMapOf<String, String>()
-        results.forEach { (pluginId, page) ->
-            page?.let {
-                merged += it.items
-                it.nextCursor?.let { c -> nextCursors[pluginId] = c }
-            }
+        successfulPages.forEach { (pluginId, page) ->
+            merged += page.items
+            page.nextCursor?.let { nextCursors[pluginId] = it }
         }
         PagedResult(merged, encodeCursors(nextCursors))
     }
