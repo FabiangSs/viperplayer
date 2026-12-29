@@ -88,6 +88,9 @@ sealed interface MediaId : Parcelable {
          */
         const val LOCAL_PLUGIN_ID = "com.viperplayer.local"
 
+        /** Legacy identifier written by older builds and exported playlists. */
+        const val LEGACY_LOCAL_PLUGIN_ID = "local"
+
         /**
          * Builds a [Plugin] id, or `null` when [sourceId] is blank. Absence of a link is `null` — a
          * MediaId must never exist with a blank sourceId. Use this at every construction site that
@@ -102,7 +105,11 @@ sealed interface MediaId : Parcelable {
          * choke point that turns a plugin-SDK (pluginId, sourceId) pair into the typed id.
          */
         fun from(pluginId: String, sourceId: String): MediaId =
-            if (pluginId == LOCAL_PLUGIN_ID) Local(sourceId) else Plugin(pluginId, sourceId)
+            if (pluginId == LOCAL_PLUGIN_ID || pluginId == LEGACY_LOCAL_PLUGIN_ID) {
+                Local(sourceId)
+            } else {
+                Plugin(pluginId, sourceId)
+            }
 
         /** As [from], but `null` when [sourceId] is blank (an unlinked reference). */
         fun fromOrNull(pluginId: String, sourceId: String): MediaId? =
