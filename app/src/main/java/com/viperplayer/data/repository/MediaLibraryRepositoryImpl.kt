@@ -511,7 +511,7 @@ class MediaLibraryRepositoryImpl @Inject constructor(
                 albumEntity.toDomain(albumArtists)
             }
         }
-        return entity.toDomain(album, artists, isPlayable = true, requiresInternet = true)
+        return entity.toDomain(album, artists, isPlayable = true, requiresInternet = entity.idType != ID_TYPE_LOCAL)
     }
 
     override fun getAllLikedSongs(): Flow<List<Song>> {
@@ -532,8 +532,8 @@ class MediaLibraryRepositoryImpl @Inject constructor(
                         albumEntity.toDomain(albumArtists)
                     }
                 }
-                // Default to true for database songs (assume streaming)
-                val requiresInternet = true
+                // Local media is served on-device; remote plugin rows require a network connection.
+                val requiresInternet = entity.idType != ID_TYPE_LOCAL
                 val isPlayable = computeIsPlayable(
                     entity,
                     connectedPluginIds,
@@ -563,8 +563,8 @@ class MediaLibraryRepositoryImpl @Inject constructor(
                         albumEntity.toDomain(albumArtists)
                     }
                 }
-                // Default to true for database songs (assume streaming)
-                val requiresInternet = true
+                // Local media is served on-device; remote plugin rows require a network connection.
+                val requiresInternet = entity.idType != ID_TYPE_LOCAL
                 val isPlayable = computeIsPlayable(
                     entity,
                     connectedPluginIds,
@@ -631,8 +631,8 @@ class MediaLibraryRepositoryImpl @Inject constructor(
                         albumEntity.toDomain(albumArtists)
                     }
                 }
-                // Default to true for database songs (assume streaming)
-                val requiresInternet = true
+                // Local media is served on-device; remote plugin rows require a network connection.
+                val requiresInternet = entity.idType != ID_TYPE_LOCAL
                 val isPlayable = computeIsPlayable(
                     entity,
                     connectedPluginIds,
@@ -859,8 +859,8 @@ class MediaLibraryRepositoryImpl @Inject constructor(
                 albumEntity.toDomain(albumArtists)
             }
         }
-        // Default to true for database songs (assume streaming), as elsewhere in this repository.
-        val requiresInternet = true
+        // Local media is served on-device; remote plugin rows require a network connection.
+        val requiresInternet = entity.idType != ID_TYPE_LOCAL
         val isPlayable = computeIsPlayable(
             entity,
             connectedPluginIds,
@@ -962,8 +962,8 @@ class MediaLibraryRepositoryImpl @Inject constructor(
                         albumEntity.toDomain(albumArtists)
                     }
                 }
-                // Default to true for database songs (assume streaming)
-                val requiresInternet = true
+                // Local media is served on-device; remote plugin rows require a network connection.
+                val requiresInternet = entity.idType != ID_TYPE_LOCAL
                 val isPlayable = computeIsPlayable(
                     songEntity,
                     connectedPluginIds,
@@ -1003,8 +1003,8 @@ class MediaLibraryRepositoryImpl @Inject constructor(
                             albumEntity.toDomain(albumArtists)
                         }
                     }
-                    // Default to true for database songs (assume streaming)
-                    val requiresInternet = true
+                    // Local media is served on-device; remote plugin rows require a network connection.
+                    val requiresInternet = songEntity.idType != ID_TYPE_LOCAL
                     val isPlayable = computeIsPlayable(
                         songEntity,
                         connectedPluginIds,
@@ -1043,8 +1043,8 @@ class MediaLibraryRepositoryImpl @Inject constructor(
                             albumEntity.toDomain(albumArtists)
                         }
                     }
-                    // Default to true for database songs (assume streaming)
-                    val requiresInternet = true
+                    // Local media is served on-device; remote plugin rows require a network connection.
+                    val requiresInternet = songEntity.idType != ID_TYPE_LOCAL
                     val isPlayable = computeIsPlayable(
                         songEntity,
                         connectedPluginIds,
